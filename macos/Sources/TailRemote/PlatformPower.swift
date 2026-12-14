@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import IOKit.pwr_mgt
 
@@ -18,6 +19,21 @@ enum PlatformPower {
         if result == kIOReturnSuccess {
             IOPMAssertionRelease(id)
         }
+    }
+
+    /// Locks the console session, like Control-Command-Q.
+    static func lockScreen() {
+        typealias LockScreenImmediate = @convention(c) () -> Int32
+        let login = "/System/Library/PrivateFrameworks/login.framework/Versions/Current/login"
+        if let handle = dlopen(login, RTLD_LAZY), let symbol = dlsym(handle, "SACLockScreenImmediate") {
+            _ = unsafeBitCast(symbol, to: LockScreenImmediate.self)()
+            return
+        }
+        // Fallback: sleeping the display locks when a password is required immediately.
+        let pmset = Process()
+        pmset.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        pmset.arguments = ["displaysleepnow"]
+        try? pmset.run()
     }
 
     /// Holds a display-sleep prevention assertion while at least one remote viewer is active.

@@ -26,12 +26,19 @@ final class HostController {
     private var directUpdating = false
     private var directWaiters: [CheckedContinuation<Void, Never>] = []
     private var restoreTask: Task<Void, Never>?
+    private var lockTask: Task<Void, Never>?
+    /// Grace period so a viewer reload or network blip does not lock the Mac.
+    static let lockOnDisconnectDelay: Duration = .seconds(10)
     lazy var media: MediaEngine = {
         let engine = MediaEngine()
         engine.onAllSessionsClosed = { [weak self] in
             self?.scheduleDisplayRestore()
         }
+        engine.onLastViewerDisconnected = { [weak self] in
+            self?.scheduleLockOnDisconnect()
+        }
         engine.onSessionCountChanged = { [weak self] count in
+            if count > 0 { self?.lockTask?.cancel() }
             self?.transfer.setWatching(count > 0)
         }
         transfer.onClipboardEvent = { [weak engine] json in
@@ -45,6 +52,18 @@ final class HostController {
         }
         return engine
     }()
+
+    private func scheduleLockOnDisconnect() {
+        lockTask?.cancel()
+        guard SettingsStore.loadLockOnDisconnect() else { return }
+        lockTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.lockOnDisconnectDelay)
+            guard !Task.isCancelled, let self, self.media.sessionCount == 0,
+                  SettingsStore.loadLockOnDisconnect() else { return }
+            NSLog("TailRemote: locking screen after the last viewer disconnected")
+            PlatformPower.lockScreen()
+        }
+    }
 
     private func scheduleDisplayRestore() {
         restoreTask?.cancel()

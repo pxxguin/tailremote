@@ -8,7 +8,10 @@ final class MediaEngine {
     private var sessions: [String: ActiveSession] = [:]
     private var activity: NSObjectProtocol?
     var onAllSessionsClosed: (() -> Void)?
+    /// Fires when the last session closes after at least one viewer actually connected.
+    var onLastViewerDisconnected: (() -> Void)?
     var onSessionCountChanged: ((Int) -> Void)?
+    private var hadConnectedViewer = false
 
     private func updateActivity() {
         PlatformPower.setSessionActive(!sessions.isEmpty)
@@ -115,7 +118,10 @@ final class MediaEngine {
             direct: direct
         )
         session.didFinish = { [weak self] in Task { @MainActor in self?.close(sessionID: id) } }
-        session.didStart = { [weak self] in self?.lastSessionError = nil }
+        session.didStart = { [weak self] in
+            self?.lastSessionError = nil
+            self?.hadConnectedViewer = true
+        }
         session.didFail = { [weak self] error in self?.lastSessionError = error.localizedDescription }
         session.wireCallbacks()
 
@@ -236,6 +242,10 @@ final class MediaEngine {
         updateActivity()
         if removed != nil && sessions.isEmpty {
             onAllSessionsClosed?()
+            if hadConnectedViewer {
+                hadConnectedViewer = false
+                onLastViewerDisconnected?()
+            }
         }
     }
 }
