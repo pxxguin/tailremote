@@ -92,3 +92,34 @@ jobs:
 
       - name: Run Linux TailHTTP contract tests
         run: python3 tests/linux/test_tailhttp_contract.py --host build-linux/tailhttp_test_host
+
+  build-linux-ubuntu:
+    name: Linux Host Build & Tests (Ubuntu)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ubuntu build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config libwayland-dev wayland-protocols \
+            libpipewire-0.3-dev libsystemd-dev dpkg-dev python3
+
+      - name: Cache Mbed TLS (Linux x86_64)
+        uses: actions/cache@v4
+        with:
+          path: tailrtc/.deps/mbedtls-min
+          key: mbedtls-linux-ubuntu-${{ runner.arch }}-${{ hashFiles('tailrtc/scripts/build_mbedtls_min.sh', 'tailrtc/third_party/mbedtls_tailrtc_config.h') }}
+
+      - name: Build minimal Mbed TLS 3.6.x
+        run: ./tailrtc/scripts/build_mbedtls_min.sh
+
+      - name: Build, test, and package .deb
+        run: linux/packaging/debian/build-deb.sh dist
+
+      - name: Inspect .deb
+        run: |
+          dpkg-deb --info dist/tailremote_*.deb
+          dpkg-deb --contents dist/tailremote_*.deb | grep -E 'usr/bin/tailremote|tailremote-host.service'
