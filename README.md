@@ -55,8 +55,9 @@ Or, if you prefer the traditional way:
 | **macOS** | macOS 13.0+ (Apple Silicon) | [TailRemote-arm64.dmg](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-arm64.dmg) (0.50 MB) · [R2 Mirror](https://dl.tailremote.com/releases/latest/TailRemote-arm64.dmg) |
 | **Windows** | Windows 10 / 11 (x64) | [TailRemote-windows-x64-setup.exe](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64-setup.exe) (0.47 MB) · [Portable .zip](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64.zip) · [R2 Mirror](https://dl.tailremote.com/releases/latest/TailRemote-windows-x64-setup.exe) |
 | **Omarchy** | Arch Linux · Hyprland (x86_64) | [Arch `.pkg.tar.zst`](https://github.com/LewisOrton/tailremote/releases/latest) (~293 KB) · `pacman -U tailremote-*.pkg.tar.zst` |
+| **Ubuntu** | Ubuntu 24.04+ · GNOME / KDE Wayland (amd64) | [Debian `.deb`](https://github.com/LewisOrton/tailremote/releases/latest) (~0.3 MB) · `sudo apt install ./tailremote_*_amd64.deb` |
 
-1. **Install the host** on the machine you want to control - on macOS, drag **TailRemote.app** to `/Applications` and grant **Screen Recording** & **Accessibility**; on Windows, run the single-file installer (see [windows/README.md](windows/README.md)); on Omarchy (Arch Linux · Hyprland), install the `.pkg.tar.zst` package with `sudo pacman -U tailremote-*.pkg.tar.zst` and enable the user service with `systemctl --user enable --now tailremote-host.service`.
+1. **Install the host** on the machine you want to control - on macOS, drag **TailRemote.app** to `/Applications` and grant **Screen Recording** & **Accessibility**; on Windows, run the single-file installer (see [windows/README.md](windows/README.md)); on Omarchy (Arch Linux · Hyprland), install the `.pkg.tar.zst` package with `sudo pacman -U tailremote-*.pkg.tar.zst` and enable the user service with `systemctl --user enable --now tailremote-host.service`; on Ubuntu (GNOME / KDE), install the `.deb` with `sudo apt install ./tailremote_*_amd64.deb`, enable the same user service, and approve the one-time **Remote Desktop** sharing dialog on the host screen when the first viewer connects (later sessions are restored without asking).
 2. **Enable HTTPS Certificates** in your [Tailscale Admin Console](https://login.tailscale.com/admin/dns) - or switch TailRemote to **LAN / VPN** mode for local networks, Headscale, NetBird, ZeroTier, or custom WireGuard.
 3. **Connect** by opening `https://<your-machine>.ts.net:7443` in any browser or scanning the QR code in TailRemote - no TailRemote viewer app needed (in Tailscale mode, your viewing device needs tailnet access; in LAN / VPN mode, open directly).
 
@@ -76,7 +77,7 @@ Or, if you prefer the traditional way:
 | **Remote unlock (Lock / UAC)** | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
 | **Agent-ready CLI + `SKILL.md`** | **Yes** | No | No | No | No |
 | **Ad-hoc support for non-tech users** | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
-| **Linux host** | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
+| **Linux host** | **Yes** (Omarchy · Arch / Hyprland, Ubuntu · GNOME / KDE) | **Yes** | **Yes** | Client only | **Yes** |
 | **HDR / 4:4:4 / Gamepad streaming** | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
 
 <br />
@@ -165,6 +166,12 @@ open ~/Applications/TailRemote.app
 ./tailrtc/scripts/build_mbedtls_min.sh
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build linux/build
+
+# Ubuntu / Debian (.deb; xdg-desktop-portal backend for GNOME / KDE)
+sudo apt install cmake ninja-build pkg-config libwayland-dev wayland-protocols \
+  libpipewire-0.3-dev libsystemd-dev dpkg-dev python3
+./tailrtc/scripts/build_mbedtls_min.sh
+linux/packaging/debian/build-deb.sh dist
 ```
 
 See **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)** for Apple notarization (`macos/release.sh`), benchmark harness, and E2E test instructions.
@@ -175,7 +182,7 @@ See **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)** for Apple notarization (`maco
 
 ## Philosophy
 
-Broader Linux desktop support beyond Omarchy / Hyprland is next.
+Beyond Omarchy / Hyprland, the Linux host now runs on GNOME (Ubuntu), KDE, and other Wayland desktops through `xdg-desktop-portal` screen sharing and remote control.
 
 TailRemote is an **opinionated, open-source** (not open-contribution) project maintained clean-room, so external pull requests and suggested code patches or implementations are not needed or accepted (PRs are closed automatically). What genuinely helps is opening an [Issue](https://github.com/LewisOrton/tailremote/issues) with clear bug reports and reproduction steps, test cases, real-world diagnostics (including `tailremote status`), or feature and design directions.
 

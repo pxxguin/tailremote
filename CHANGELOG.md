@@ -3,6 +3,13 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## Unreleased
+
+### Highlights
+- **Ubuntu, GNOME & KDE Linux host**: The Linux host now runs on Wayland desktops without wlroots screen capture (Ubuntu GNOME, KDE Plasma, ...). Screen capture uses the `xdg-desktop-portal` ScreenCast PipeWire stream and remote mouse/keyboard input uses the RemoteDesktop portal on one shared session; the first connection asks once on the host screen and later sessions are restored silently with a persisted restore token. Hyprland / Omarchy keeps the existing wlr-screencopy path, and `TAILREMOTE_BACKEND=portal|wlr` overrides the automatic choice.
+- **Ubuntu `.deb` package**: `linux/packaging/debian/build-deb.sh` builds a `~0.3 MB` `.deb` for Ubuntu 24.04+ with the systemd user service (now also wanted by `graphical-session.target`), desktop entry, and the same `ufw` `tailscale0` rule on install; CI builds and tests it on Ubuntu 24.04 and releases attach it.
+- **Diagnostics**: `tailremote status` prints the active `Capture:` backend and the portal share-permission state; **Fix with AI** launches in Ubuntu's `ptyxis` / `gnome-terminal` (and KDE `konsole`) and describes the portal setup instead of Hyprland.
+
 ## v2.0.0 (2026-12-12)
 
 ### Highlights
