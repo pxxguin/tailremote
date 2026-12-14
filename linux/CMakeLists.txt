@@ -19,6 +19,9 @@ pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols)
 pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
+# sd-bus drives the xdg-desktop-portal RemoteDesktop/ScreenCast backend used on
+# GNOME (Ubuntu), KDE and other desktops without wlroots screencopy.
+pkg_check_modules(LIBSYSTEMD QUIET IMPORTED_TARGET libsystemd)
 
 set(TR_WL_GENERATED_HDRS "")
 set(TR_WL_GENERATED_SRCS "")
@@ -91,6 +94,7 @@ set(TR_LINUX_SOURCES
   src/tr_wol.c
   src/tr_host.c
   src/tr_capture_hypr.c
+  src/tr_portal.c
   src/tr_encoder_nvenc.c
   src/tr_encoder_vaapi.c
   src/tr_encoder.c
@@ -146,6 +150,13 @@ target_link_libraries(tailremote PRIVATE
 if(PIPEWIRE_FOUND)
   target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_PIPEWIRE=1)
   target_link_libraries(tailremote PRIVATE PkgConfig::PIPEWIRE)
+endif()
+if(PIPEWIRE_FOUND AND LIBSYSTEMD_FOUND)
+  target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_PORTAL=1)
+  target_link_libraries(tailremote PRIVATE PkgConfig::LIBSYSTEMD)
+  message(STATUS "TailRemote: xdg-desktop-portal backend enabled (GNOME / KDE / Ubuntu)")
+else()
+  message(STATUS "TailRemote: xdg-desktop-portal backend disabled (needs libpipewire-0.3 and libsystemd)")
 endif()
 
 include(CTest)
