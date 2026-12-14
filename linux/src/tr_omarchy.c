@@ -614,6 +614,77 @@ int tr_omarchy_launch_ai_fix_async(const char *prompt, char *out_cli, size_t cli
     return (copy_pid > 0) ? 0 : -1;
 }
 
+static bool lock_setting_path(char *out, size_t cap) {
+    const char *xdg = getenv("XDG_CONFIG_HOME");
+    int n;
+    if (xdg && xdg[0] == '/') {
+        n = snprintf(out, cap, "%s/tailremote/lock-on-disconnect", xdg);
+    } else {
+        const char *home = getenv("HOME");
+        if (!home || !home[0]) return false;
+        n = snprintf(out, cap, "%s/.config/tailremote/lock-on-disconnect", home);
+    }
+    return n > 0 && (size_t)n < cap;
+}
+
+bool tr_lock_on_disconnect_enabled(void) {
+    const char *env = getenv("TAILREMOTE_LOCK_ON_DISCONNECT");
+    if (env && env[0]) return env[0] != '0';
+    char path[PATH_MAX];
+    if (!lock_setting_path(path, sizeof(path))) return true;
+    FILE *f = fopen(path, "r");
+    if (!f) return true;
+    int c = fgetc(f);
+    fclose(f);
+    return c != '0';
+}
+
+int tr_lock_on_disconnect_save(bool enabled) {
+    char path[PATH_MAX];
+    if (!lock_setting_path(path, sizeof(path))) return -1;
+    char *slash = strrchr(path, '/');
+    *slash = '\0';
+    char *parent = strrchr(path, '/');
+    if (parent) {
+        *parent = '\0';
+        (void)mkdir(path, 0700);
+        *parent = '/';
+    }
+    (void)mkdir(path, 0700);
+    *slash = '/';
+    FILE *f = fopen(path, "w");
+    if (!f) return -1;
+    fputs(enabled ? "1\n" : "0\n", f);
+    return fclose(f) == 0 ? 0 : -1;
+}
+
+int tr_lock_screen(void) {
+    /* A systemd user service has no XDG_SESSION_ID, so resolve the user's
+     * graphical session through logind first. */
+    static const char script[] =
+        "s=$(loginctl show-user \"$(id -u)\" -p Display --value 2>/dev/null); "
+        "if [ -n \"$s\" ]; then exec loginctl lock-session \"$s\"; fi; "
+        "exec loginctl lock-session";
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        pid_t gpid = fork();
+        if (gpid != 0) _exit(gpid < 0 ? 1 : 0);
+        int devnull = open("/dev/null", O_RDWR);
+        if (devnull >= 0) {
+            (void)dup2(devnull, STDIN_FILENO);
+            (void)dup2(devnull, STDOUT_FILENO);
+            if (devnull > 2) close(devnull);
+        }
+        close_fds_from_except(3, -1);
+        execl("/bin/sh", "sh", "-c", script, (char *)NULL);
+        _exit(127);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
+}
+
 void tr_sleep_inhibit_init(tr_sleep_inhibit_t *inh) {
     if (!inh) return;
     inh->pid = -1;
