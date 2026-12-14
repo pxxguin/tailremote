@@ -1,13 +1,13 @@
 # Fork-only: build the Ubuntu .deb and a self-signed macOS app and publish
 # them as a GitHub Release. Upstream's release.yml needs Apple/SignPath/R2
 # secrets that forks do not have.
-name: Release fork builds
+name: Release TailAccess builds
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 2.0.0-ubuntu.1)'
+        description: 'Release version, plain semver without a v prefix (e.g. 2.1.0)'
         required: true
       notes:
         description: 'Release notes (optional)'
@@ -26,7 +26,8 @@ jobs:
     steps:
       - name: Validate version
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]] || { echo "::error::invalid version: $VERSION"; exit 1; }
+          # Tags are plain semver (vMAJOR.MINOR.PATCH); no -fork / -ubuntu suffixes.
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be MAJOR.MINOR.PATCH (got: $VERSION)"; exit 1; }
           if gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::release v$VERSION already exists"; exit 1
           fi
@@ -86,11 +87,8 @@ jobs:
 
       - name: Build signed app
         run: |
-          # Keep the numeric base version so the in-app updater compares it
-          # against upstream releases normally.
-          BASE="${VERSION%%[-+]*}"
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $BASE" macos/Packaging/Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BASE" macos/Packaging/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" macos/Packaging/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" macos/Packaging/Info.plist
           ./tailrtc/scripts/build_mbedtls_min.sh
           ./macos/build.sh --release
           codesign -dvv macos/.build/TailRemote.app 2>&1 | grep -E "^(Authority|Signature|Identifier)" || true
@@ -135,6 +133,8 @@ jobs:
         run: ./tailrtc/scripts/build_mbedtls_min.sh
 
       - name: Build, test, and package .deb
+        env:
+          VERSION: ${{ inputs.version }}
         run: linux/packaging/debian/build-deb.sh dist
 
       - uses: actions/upload-artifact@v4
