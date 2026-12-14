@@ -5,6 +5,7 @@
 #include "tr_input.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
+#include "tr_portal.h"
 #include "tr_tailscale.h"
 #include "tr_wol.h"
 #include "xdg-shell-client-protocol.h"
@@ -3657,17 +3658,22 @@ static void action_ai_fix(tr_wl_panel_t *p) {
     const char *ts_status = p->state.network_error[0] ? p->state.network_error
                           : p->state.url[0]           ? p->state.url
                                                       : "not connected";
+    const char *desktop = getenv("XDG_CURRENT_DESKTOP");
+    const bool portal = tr_portal_backend_enabled();
     char prompt[1024];
     snprintf(prompt, sizeof(prompt),
-             "Help me troubleshoot TailRemote on Linux/Omarchy (host: %s). "
+             "Help me troubleshoot TailRemote on Linux/%s (host: %s). "
              "Status: Tailscale=%s; tailremote host=%s%s%s. "
              "Please help get Tailscale (tailscale up / serve), hardware video encoding "
-             "(NVENC / VA-API), and Hyprland screen capture working cleanly.",
+             "(NVENC / VA-API), and %s working cleanly.",
+             portal ? ((desktop && desktop[0]) ? desktop : "Wayland") : "Omarchy",
              p->state.hostname[0] ? p->state.hostname : "linux-host",
              ts_status,
              p->state.host_running ? "reachable" : "not reachable",
              p->state.direct_error[0] ? "; directError=" : "",
-             p->state.direct_error[0] ? p->state.direct_error : "");
+             p->state.direct_error[0] ? p->state.direct_error : "",
+             portal ? "xdg-desktop-portal screen sharing / remote control (PipeWire)"
+                    : "Hyprland screen capture");
 
     char cli[32] = { 0 };
     pid_t copy_pid = -1;
