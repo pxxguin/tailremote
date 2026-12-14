@@ -87,6 +87,8 @@ extension AppLanguage {
     footer.remoteUnlock
     footer.remoteUnlockHelp
     footer.launchAtLogin
+    footer.lockOnDisconnect
+    footer.lockOnDisconnectHelp
     update.downloading
     update.verifying
     update.installing
@@ -158,6 +160,8 @@ extension AppLanguage {
         Remote unlock
         Allow typing your password remotely on the macOS Lock Screen
         Launch at login
+        Lock on disconnect
+        Lock this Mac when the last remote viewer disconnects.
         Downloading v{version}… {pct}%
         Verifying update…
         Installing & restarting…
@@ -227,6 +231,8 @@ extension AppLanguage {
         远程解锁
         允许在 macOS 锁屏界面远程输入密码
         开机自启
+        断开时锁定
+        最后一个远程查看者断开后锁定这台 Mac。
         正在下载 v{version}… {pct}%
         正在校验安装包…
         正在安装并重启…
@@ -296,6 +302,8 @@ extension AppLanguage {
         遠端解鎖
         允許在 macOS 鎖定畫面遠端輸入密碼
         登入時啟動
+        中斷時鎖定
+        最後一個遠端檢視者中斷後鎖定這台 Mac。
         正在下載 v{version}… {pct}%
         正在驗證更新…
         正在安裝並重新啟動…
@@ -365,6 +373,8 @@ extension AppLanguage {
         リモートロック解除
         macOS のロック画面でリモートからパスワード入力を許可
         ログイン時に起動
+        切断時にロック
+        最後のリモート閲覧者が切断したらこの Mac をロックします。
         v{version} をダウンロード中… {pct}%
         アップデートを検証中…
         インストールして再起動中…
@@ -434,6 +444,8 @@ extension AppLanguage {
         원격 잠금 해제
         macOS 잠금 화면에서 원격으로 암호 입력 허용
         로그인 시 실행
+        연결 종료 시 잠금
+        마지막 원격 접속이 끊기면 이 Mac을 잠급니다.
         v{version} 다운로드 중… {pct}%
         업데이트 확인 중…
         설치 및 재시작 중…
@@ -503,6 +515,8 @@ extension AppLanguage {
         Fernentsperrung
         Passworteingabe auf dem macOS-Sperrbildschirm erlauben
         Beim Start öffnen
+        Beim Trennen sperren
+        Diesen Mac sperren, wenn sich der letzte Remote-Betrachter trennt.
         Lade v{version}… {pct}%
         Überprüfe Update…
         Installiere & starte neu…
@@ -572,6 +586,8 @@ extension AppLanguage {
         Déverrouillage distant
         Autoriser la saisie du mot de passe sur l’écran verrouillé
         Ouvrir au démarrage
+        Verrouiller à la déconnexion
+        Verrouiller ce Mac quand le dernier spectateur distant se déconnecte.
         Téléchargement v{version}… {pct}%
         Vérification…
         Installation et redémarrage…
@@ -641,6 +657,8 @@ extension AppLanguage {
         Desbloqueo remoto
         Permitir escribir la contraseña en la pantalla bloqueada de macOS
         Iniciar al encender
+        Bloquear al desconectar
+        Bloquear este Mac cuando se desconecte el último espectador remoto.
         Descargando v{version}… {pct}%
         Verificando actualización…
         Instalando y reiniciando…
@@ -710,6 +728,8 @@ extension AppLanguage {
         Desbloqueio remoto
         Permitir digitar sua senha na tela bloqueada do macOS
         Iniciar com o sistema
+        Bloquear ao desconectar
+        Bloquear este Mac quando o último visualizador remoto se desconectar.
         Baixando v{version}… {pct}%
         Verificando atualização…
         Instalando e reiniciando…
