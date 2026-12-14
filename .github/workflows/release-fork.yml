@@ -33,7 +33,8 @@ jobs:
 
   build-macos:
     needs: validate
-    runs-on: macos-26
+    # Hosted runner label that fork accounts can schedule (macos-26 stayed queued).
+    runs-on: macos-15
     env:
       VERSION: ${{ inputs.version }}
     steps:
