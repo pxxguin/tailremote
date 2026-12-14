@@ -34,7 +34,7 @@ jobs:
         run: python3 scripts/minify-web.py --check
 
       - name: Run JS unit tests
-        run: node --test tests/input.test.mjs tests/zoom.test.mjs tests/rtc-stats.test.mjs tests/touch.test.mjs tests/clipboard.test.mjs
+        run: node --test tests/input.test.mjs tests/zoom.test.mjs tests/rtc-stats.test.mjs tests/touch.test.mjs tests/clipboard.test.mjs tests/codec.test.mjs
 
       - name: Run headless Chromium web smoke test
         run: python3 tests/web_smoke.py
