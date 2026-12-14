@@ -235,6 +235,17 @@ enum SettingsStore {
         }
     }
 
+    /// Lock the screen after the last remote viewer disconnects (default on).
+    static func loadLockOnDisconnect(from url: URL = defaultURL) -> Bool {
+        readDictionary(from: url)["lockOnDisconnect"] as? Bool ?? true
+    }
+
+    static func saveLockOnDisconnect(_ enabled: Bool, to url: URL = defaultURL) throws {
+        try update(at: url) { root in
+            root["lockOnDisconnect"] = enabled
+        }
+    }
+
     static func loadSkippedUpdateVersion(from url: URL = defaultURL) -> String? {
         readDictionary(from: url)["skippedUpdateVersion"] as? String
     }

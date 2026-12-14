@@ -31,6 +31,7 @@
 #include <unistd.h>
 
 #define TR_MAX_SESSIONS              8
+#define TR_LOCK_ON_DISCONNECT_DELAY_MS 10000ULL
 #define TR_MAX_DISPLAYS              16
 #define TR_AUTH_MAX_FAILS            10
 #define TR_AUTH_WINDOW_MS            60000ULL
@@ -115,6 +116,9 @@ struct tr_host {
     tr_ts_status_t ts;
     tr_omarchy_theme_t omarchy;
     tr_sleep_inhibit_t sleep_inhibit;
+    /* Lock on disconnect: armed once a viewer connected, fires after a grace period. */
+    bool had_connected_viewer;
+    uint64_t lock_due_ms;
 
     pthread_mutex_t mu;
     pthread_mutex_t vdisp_mu;
@@ -234,6 +238,34 @@ static void refresh_idle_inhibit_locked(tr_host_t *host) {
         tr_input_set_idle_inhibit(host->input, any_connected);
     }
     tr_sleep_inhibit_set(&host->sleep_inhibit, any_connected);
+    if (any_connected) {
+        host->had_connected_viewer = true;
+        host->lock_due_ms = 0;
+    } else if (host->had_connected_viewer) {
+        /* Grace period so a viewer reload or network blip does not lock the screen. */
+        host->had_connected_viewer = false;
+        host->lock_due_ms = now_ms() + TR_LOCK_ON_DISCONNECT_DELAY_MS;
+        if (host->reaper_started) {
+            pthread_mutex_lock(&host->reaper_mu);
+            pthread_cond_signal(&host->reaper_cv);
+            pthread_mutex_unlock(&host->reaper_mu);
+        }
+    }
+}
+
+static void maybe_lock_on_disconnect(tr_host_t *host) {
+    pthread_mutex_lock(&host->mu);
+    bool due = host->lock_due_ms != 0 && now_ms() >= host->lock_due_ms && !host->stopping;
+    if (due) host->lock_due_ms = 0;
+    for (int i = 0; due && i < TR_MAX_SESSIONS; ++i) {
+        if (host->sessions[i] && atomic_load(&host->sessions[i]->connected)) due = false;
+    }
+    pthread_mutex_unlock(&host->mu);
+    if (!due || !tr_lock_on_disconnect_enabled()) return;
+    fprintf(stderr, "[tailremote] locking screen after the last viewer disconnected\n");
+    if (tr_lock_screen() != 0) {
+        fprintf(stderr, "[tailremote] screen lock request failed\n");
+    }
 }
 
 /* ============================================================================
@@ -813,8 +845,9 @@ static void *reaper_thread_main(void *arg) {
     while (!host->reaper_stop) {
         pthread_mutex_unlock(&host->reaper_mu);
         pthread_mutex_lock(&host->mu);
-        bool idle_pending = host->dynamic_headless && host->headless_name[0] != '\0' &&
-                            (host->idle_since_ms > 0 || host->vdisp_lease_until_ms > 0);
+        bool idle_pending = (host->dynamic_headless && host->headless_name[0] != '\0' &&
+                             (host->idle_since_ms > 0 || host->vdisp_lease_until_ms > 0)) ||
+                            host->lock_due_ms != 0;
         pthread_mutex_unlock(&host->mu);
         pthread_mutex_lock(&host->reaper_mu);
         if (host->reaper_stop) break;
@@ -828,6 +861,7 @@ static void *reaper_thread_main(void *arg) {
 
         reap_stale_sessions(host);
         cleanup_idle_virtual_display(host);
+        maybe_lock_on_disconnect(host);
         uint64_t now = now_ms();
         bool periodic_check = (now >= last_ts_check_ms && (now - last_ts_check_ms) >= 30000ULL);
         if (ts_needs_recovery || periodic_check) {

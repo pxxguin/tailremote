@@ -61,6 +61,16 @@ typedef struct {
 void tr_sleep_inhibit_init(tr_sleep_inhibit_t *inh);
 void tr_sleep_inhibit_set(tr_sleep_inhibit_t *inh, bool active);
 
+/* Lock-on-disconnect setting, stored in $XDG_CONFIG_HOME/tailremote/lock-on-disconnect
+ * ("0" disables, anything else or a missing file enables). TAILREMOTE_LOCK_ON_DISCONNECT=0|1
+ * overrides the file. */
+bool tr_lock_on_disconnect_enabled(void);
+int tr_lock_on_disconnect_save(bool enabled);
+
+/* Locks the graphical login session via logind (`loginctl lock-session`), which GNOME,
+ * KDE and hypridle-based setups honor. Asynchronous; returns -1 if the spawn failed. */
+int tr_lock_screen(void);
+
 #ifdef __cplusplus
 }
 #endif

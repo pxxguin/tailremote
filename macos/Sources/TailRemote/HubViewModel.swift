@@ -15,6 +15,7 @@ struct HubState: Equatable {
     let accessibility: Bool
     let launchAtLogin: Bool
     let lockScreenAccess: Bool
+    let lockOnDisconnect: Bool
     let connections: Int
     let peers: [DesktopPeer]
     let incomingPeerIDs: Set<String>
@@ -81,6 +82,9 @@ final class HubViewModel {
     }
     var lockScreenAccess = false {
         didSet { if lockScreenAccess != oldValue { notifyChange() } }
+    }
+    var lockOnDisconnect = true {
+        didSet { if lockOnDisconnect != oldValue { notifyChange() } }
     }
     var connections = 0 {
         didSet { if connections != oldValue { notifyChange() } }
@@ -208,6 +212,7 @@ final class HubViewModel {
             accessibility: accessibility,
             launchAtLogin: launchAtLogin,
             lockScreenAccess: lockScreenAccess,
+            lockOnDisconnect: lockOnDisconnect,
             connections: connections,
             peers: peers,
             incomingPeerIDs: incoming,
@@ -261,6 +266,7 @@ final class HubViewModel {
             accessibility = perms["control"] ?? false
             launchAtLogin = SMAppService.mainApp.status == .enabled
             lockScreenAccess = PrivilegedDaemonService.isEnabled
+            lockOnDisconnect = SettingsStore.loadLockOnDisconnect()
             let prevConnections = connections
             connections = host.media.sessionCount
             if prevConnections == 0 && connections > 0 {
@@ -494,6 +500,15 @@ final class HubViewModel {
             }
             self.refreshLocal()
         }
+    }
+
+    func setLockOnDisconnect(_ enabled: Bool) {
+        do {
+            try SettingsStore.saveLockOnDisconnect(enabled)
+        } catch {
+            NSLog("TailRemote settings: %@", error.localizedDescription)
+        }
+        refreshLocal()
     }
 
     func setLockScreenAccess(_ enabled: Bool) {

@@ -54,6 +54,7 @@ final class HubViewController: NSViewController {
     private let displayErrorLabel = HubTheme.makeLabel("", size: 12, color: .systemRed)
     private let remoteUnlockCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let launchAtLoginCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let lockOnDisconnectCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
 
     private var observers: [NSObjectProtocol] = []
     private var peerRowsByID: [String: PeerRow] = [:]
@@ -197,7 +198,7 @@ final class HubViewController: NSViewController {
 
         displayErrorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        for (cb, action) in [(remoteUnlockCheckbox, #selector(toggleRemoteUnlock(_:))), (launchAtLoginCheckbox, #selector(toggleLaunchAtLogin(_:)))] {
+        for (cb, action) in [(remoteUnlockCheckbox, #selector(toggleRemoteUnlock(_:))), (lockOnDisconnectCheckbox, #selector(toggleLockOnDisconnect(_:))), (launchAtLoginCheckbox, #selector(toggleLaunchAtLogin(_:)))] {
             cb.target = self
             cb.action = action
             cb.translatesAutoresizingMaskIntoConstraints = false
@@ -209,6 +210,7 @@ final class HubViewController: NSViewController {
             displayErrorLabel,
             HubTheme.makeSpacer(),
             remoteUnlockCheckbox,
+            lockOnDisconnectCheckbox,
             launchAtLoginCheckbox
         ], orientation: .horizontal, alignment: .centerY, spacing: 12)
         footerBar.addSubview(footerStack)
@@ -350,6 +352,10 @@ final class HubViewController: NSViewController {
         remoteUnlockCheckbox.attributedTitle = NSAttributedString(string: lang.t("footer.remoteUnlock"), attributes: checkboxAttrs)
         remoteUnlockCheckbox.state = state.lockScreenAccess ? .on : .off
         remoteUnlockCheckbox.toolTip = lang.t("footer.remoteUnlockHelp")
+
+        lockOnDisconnectCheckbox.attributedTitle = NSAttributedString(string: lang.t("footer.lockOnDisconnect"), attributes: checkboxAttrs)
+        lockOnDisconnectCheckbox.state = state.lockOnDisconnect ? .on : .off
+        lockOnDisconnectCheckbox.toolTip = lang.t("footer.lockOnDisconnectHelp")
 
         launchAtLoginCheckbox.attributedTitle = NSAttributedString(string: lang.t("footer.launchAtLogin"), attributes: checkboxAttrs)
         launchAtLoginCheckbox.state = state.launchAtLogin ? .on : .off
@@ -565,6 +571,10 @@ final class HubViewController: NSViewController {
         let desired = sender.state == .on
         render(model.makeState(), force: true)
         model.setLockScreenAccess(desired)
+    }
+
+    @objc private func toggleLockOnDisconnect(_ sender: NSButton) {
+        model.setLockOnDisconnect(sender.state == .on)
     }
 
     @objc private func toggleLaunchAtLogin(_ sender: NSButton) {

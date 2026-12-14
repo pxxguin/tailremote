@@ -58,6 +58,24 @@ static void resolve_default_web_dir(char *out, size_t cap) {
     snprintf(out, cap, "web");
 }
 
+static int cmd_lock_on_disconnect(int argc, char **argv) {
+    if (argc >= 1) {
+        bool enable;
+        if (strcmp(argv[0], "on") == 0) enable = true;
+        else if (strcmp(argv[0], "off") == 0) enable = false;
+        else {
+            fprintf(stderr, "Usage: tailremote lock-on-disconnect [on|off]\n");
+            return 1;
+        }
+        if (tr_lock_on_disconnect_save(enable) != 0) {
+            fprintf(stderr, "Could not save the lock-on-disconnect setting.\n");
+            return 1;
+        }
+    }
+    printf("Lock on disconnect: %s\n", tr_lock_on_disconnect_enabled() ? "on" : "off");
+    return 0;
+}
+
 static void print_help(void) {
     printf(
         "TailRemote %s (Linux / Omarchy native host)\n\n"
@@ -66,6 +84,8 @@ static void print_help(void) {
         "  tailremote panel [options]  Open the native Wayland / Omarchy Hub UI\n"
         "  tailremote up [options]     Start the TailRemote host server\n"
         "  tailremote status           Show Tailscale, display, encoder, and Omarchy status\n"
+        "  tailremote lock-on-disconnect [on|off]\n"
+        "                              Show or set locking the screen after the last viewer leaves\n"
         "  tailremote --version, -v    Print version\n"
         "  tailremote --help, -h       Show this help\n\n"
         "Options for 'panel':\n"
@@ -645,6 +665,9 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "panel") == 0) {
         return cmd_panel(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "lock-on-disconnect") == 0) {
+        return cmd_lock_on_disconnect(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "--render-preview") == 0) {
         return cmd_panel(argc - 1, argv + 1);
