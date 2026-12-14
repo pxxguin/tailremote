@@ -51,6 +51,7 @@ const matchers = [
   ['windows-x64-setup', (f) => f === `TailRemote-${version}-windows-x64-setup.exe`],
   ['windows-x64', (f) => f === `TailRemote-${version}-windows-x64.zip`],
   ['linux-arch-x86_64', (f) => /^tailremote-.*\.pkg\.tar\.zst$/.test(f)],
+  ['linux-deb-amd64', (f) => /^tailremote_.*_amd64\.deb$/.test(f)],
 ];
 
 const required = [`TailRemote-${version}-arm64.zip`, `TailRemote-${version}-arm64.dmg`,
