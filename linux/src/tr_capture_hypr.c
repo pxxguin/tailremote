@@ -3,6 +3,8 @@
 #endif
 
 #include "tr_capture.h"
+#include "tr_capture_portal.h"
+#include "tr_portal.h"
 #include "idle-inhibit-unstable-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "wlr-screencopy-unstable-v1-client-protocol.h"
@@ -250,6 +252,9 @@ int tr_capture_list_displays(tr_display_t *out, int max_out) {
     if (!out || max_out <= 0) {
         return -1;
     }
+    if (tr_portal_backend_enabled()) {
+        return tr_portal_list_displays(out, max_out);
+    }
 
     char *argv[] = {"hyprctl", "-j", "monitors", NULL};
     char *json = NULL;
@@ -391,6 +396,14 @@ int tr_capture_list_displays(tr_display_t *out, int max_out) {
 
 int tr_capture_ensure_headless(int width, int height, int fps, float scale,
                                char *out_name, size_t out_cap) {
+    if (tr_portal_backend_enabled()) {
+        /* Headless outputs are a Hyprland feature (hyprctl output create). */
+        (void)fps;
+        (void)scale;
+        (void)out_name;
+        (void)out_cap;
+        return -1;
+    }
     if (width <= 0)  width = 1920;
     if (height <= 0) height = 1080;
     if (fps <= 0)    fps = 60;
@@ -461,6 +474,10 @@ int tr_capture_ensure_headless(int width, int height, int fps, float scale,
 }
 
 int tr_capture_remove_headless(const char *name) {
+    if (tr_portal_backend_enabled()) {
+        (void)name;
+        return -1;
+    }
     const char *target = (name && name[0]) ? name : "TAILREMOTE";
     char target_copy[64];
     snprintf(target_copy, sizeof(target_copy), "%s", target);
@@ -530,6 +547,7 @@ typedef struct {
 } dmabuf_buf_t;
 
 struct tr_capture {
+    tr_portal_capture_t *portal; /* non-NULL: xdg-desktop-portal backend */
     char         display_id[64];
     int          target_fps;
     tr_frame_cb  on_frame;
@@ -1664,6 +1682,21 @@ tr_capture_t *tr_capture_create(const char *display_id, int target_fps,
         return NULL;
     }
 
+    if (tr_portal_backend_enabled()) {
+        tr_capture_t *pcap = (tr_capture_t *)calloc(1, sizeof(*pcap));
+        if (!pcap) {
+            return NULL;
+        }
+        pcap->portal = tr_portal_capture_create(display_id, target_fps, on_frame, on_cursor,
+                                                userdata);
+        if (!pcap->portal) {
+            free(pcap);
+            return NULL;
+        }
+        pcap->wake_fd = -1;
+        return pcap;
+    }
+
     tr_capture_t *cap = (tr_capture_t *)calloc(1, sizeof(*cap));
     if (!cap) {
         return NULL;
@@ -1744,6 +1777,9 @@ static void wake_hyprland_dpms(void) {
 }
 
 int tr_capture_start(tr_capture_t *cap) {
+    if (cap && cap->portal) {
+        return tr_portal_capture_start(cap->portal);
+    }
     if (!cap || cap->started) {
         return -1;
     }
@@ -1760,6 +1796,10 @@ int tr_capture_start(tr_capture_t *cap) {
 }
 
 void tr_capture_stop(tr_capture_t *cap) {
+    if (cap && cap->portal) {
+        tr_portal_capture_stop(cap->portal);
+        return;
+    }
     if (!cap || !cap->started) {
         return;
     }
@@ -1775,6 +1815,10 @@ void tr_capture_set_show_cursor(tr_capture_t *cap, bool show) {
     if (!cap) {
         return;
     }
+    if (cap->portal) {
+        tr_portal_capture_set_show_cursor(cap->portal, show);
+        return;
+    }
     bool changed = (atomic_exchange(&cap->show_cursor, show) != show);
     sync_headless_cursor_hide(cap);
     if (changed) {
@@ -1784,8 +1828,8 @@ void tr_capture_set_show_cursor(tr_capture_t *cap, bool show) {
 }
 
 void tr_capture_disable_dmabuf(tr_capture_t *cap) {
-    if (!cap) {
-        return;
+    if (!cap || cap->portal) {
+        return; /* portal frames are always delivered as SHM */
     }
     if (!atomic_exchange(&cap->dmabuf_disabled, true)) {
         atomic_store(&cap->cursor_dirty, true);
@@ -1797,12 +1841,21 @@ void tr_capture_request_settle(tr_capture_t *cap) {
     if (!cap) {
         return;
     }
+    if (cap->portal) {
+        tr_portal_capture_request_settle(cap->portal);
+        return;
+    }
     atomic_store(&cap->settle_req, true);
     wake_capture_thread(cap);
 }
 
 void tr_capture_destroy(tr_capture_t *cap) {
     if (!cap) {
+        return;
+    }
+    if (cap->portal) {
+        tr_portal_capture_destroy(cap->portal);
+        free(cap);
         return;
     }
     tr_capture_stop(cap);
