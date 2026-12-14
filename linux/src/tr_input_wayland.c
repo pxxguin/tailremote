@@ -1,4 +1,6 @@
 #include "tr_input.h"
+#include "tr_capture_portal.h"
+#include "tr_portal.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -76,6 +78,12 @@ static void destroy_output_proxy(tr_input_output_t *e) {
 
 struct tr_input {
     pthread_mutex_t lock;
+
+    /* xdg-desktop-portal RemoteDesktop backend (GNOME / Ubuntu, KDE, ...) */
+    bool portal;
+    bool portal_have_pos;
+    int32_t portal_x;
+    int32_t portal_y;
 
     struct wl_display *display;
     struct wl_registry *registry;
@@ -769,6 +777,24 @@ static const struct wl_registry_listener k_registry_listener = {
     .global_remove = registry_handle_global_remove,
 };
 
+/* Resolve the target output's layout position so motion maps to its portal stream. */
+static void portal_resolve_output_locked(struct tr_input *in) {
+    in->portal_have_pos = false;
+    if (!in->target_output_name[0]) {
+        return;
+    }
+    tr_display_t displays[16];
+    int n = tr_portal_list_displays(displays, 16);
+    for (int i = 0; i < n; ++i) {
+        if (strcmp(displays[i].id, in->target_output_name) == 0) {
+            in->portal_x = displays[i].x;
+            in->portal_y = displays[i].y;
+            in->portal_have_pos = true;
+            return;
+        }
+    }
+}
+
 tr_input_t *tr_input_create_for_display(const char *display_id) {
     struct tr_input *in = (struct tr_input *)calloc(1, sizeof(*in));
     if (!in) {
@@ -782,6 +808,12 @@ tr_input_t *tr_input_create_for_display(const char *display_id) {
     if (pthread_mutex_init(&in->lock, NULL) != 0) {
         free(in);
         return NULL;
+    }
+
+    if (tr_portal_backend_enabled()) {
+        in->portal = true;
+        portal_resolve_output_locked(in);
+        return in;
     }
 
     in->display = wl_display_connect(NULL);
@@ -834,6 +866,9 @@ void tr_input_set_output(tr_input_t *in, const char *display_id) {
         snprintf(in->target_output_name, sizeof(in->target_output_name), "%s", display_id);
     } else {
         in->target_output_name[0] = '\0';
+    }
+    if (in->portal) {
+        portal_resolve_output_locked(in);
     }
     if (in->display) {
         sync_wayland_events_locked(in, true);
@@ -922,6 +957,20 @@ void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y) {
     if (norm_y < 0.0) norm_y = 0.0;
     if (norm_y > 1.0) norm_y = 1.0;
 
+    if (in->portal) {
+        pthread_mutex_lock(&in->lock);
+        const bool have_pos = in->portal_have_pos;
+        const int32_t px = in->portal_x;
+        const int32_t py = in->portal_y;
+        pthread_mutex_unlock(&in->lock);
+        tr_portal_stream_t st;
+        if (tr_portal_pick_stream(have_pos, px, py, &st) == 0 && st.width > 0 && st.height > 0) {
+            tr_portal_pointer_motion_absolute(st.node_id, norm_x * (double)st.width,
+                                              norm_y * (double)st.height);
+        }
+        return;
+    }
+
     const uint32_t x = (uint32_t)(norm_x * 65535.0 + 0.5);
     const uint32_t y = (uint32_t)(norm_y * 65535.0 + 0.5);
 
@@ -942,6 +991,18 @@ void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
 
     const uint32_t code = dom_button_to_evdev(button_index);
     if (code == 0) {
+        return;
+    }
+
+    if (in->portal) {
+        pthread_mutex_lock(&in->lock);
+        if (down) {
+            in->held_buttons |= 1u << button_index;
+        } else {
+            in->held_buttons &= ~(1u << button_index);
+        }
+        pthread_mutex_unlock(&in->lock);
+        tr_portal_pointer_button((int32_t)code, down);
         return;
     }
 
@@ -981,6 +1042,11 @@ void tr_input_mouse_wheel(tr_input_t *in, double dx, double dy) {
     if (dy < -10000.0) dy = -10000.0;
     if (dy >  10000.0) dy =  10000.0;
 
+    if (in->portal) {
+        tr_portal_pointer_axis(dx, dy);
+        return;
+    }
+
     pthread_mutex_lock(&in->lock);
     sync_wayland_events_locked(in, false);
     if (in->vptr && in->display) {
@@ -1009,6 +1075,16 @@ void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods)
 
     const uint32_t keycode = dom_code_to_evdev(dom_code);
     if (keycode == 0) {
+        return;
+    }
+
+    if (in->portal) {
+        /* The compositor tracks modifier state from the injected key events. */
+        (void)mods;
+        pthread_mutex_lock(&in->lock);
+        key_bitset_set(in->pressed_keys, keycode, down);
+        pthread_mutex_unlock(&in->lock);
+        tr_portal_keyboard_keycode((int32_t)keycode, down);
         return;
     }
 
@@ -1051,6 +1127,27 @@ void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods)
 
 void tr_input_release_all(tr_input_t *in) {
     if (!in) {
+        return;
+    }
+
+    if (in->portal) {
+        pthread_mutex_lock(&in->lock);
+        const uint32_t buttons = in->held_buttons;
+        uint64_t keys[4];
+        memcpy(keys, in->pressed_keys, sizeof(keys));
+        in->held_buttons = 0;
+        memset(in->pressed_keys, 0, sizeof(in->pressed_keys));
+        pthread_mutex_unlock(&in->lock);
+        for (uint32_t idx = 0; idx <= 4u; ++idx) {
+            if (buttons & (1u << idx)) {
+                tr_portal_pointer_button((int32_t)dom_button_to_evdev(idx), false);
+            }
+        }
+        for (uint32_t keycode = 0; keycode < 256u; ++keycode) {
+            if (key_bitset_get(keys, keycode)) {
+                tr_portal_keyboard_keycode((int32_t)keycode, false);
+            }
+        }
         return;
     }
 
