@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import ScreenCaptureKit
 
 @MainActor
 final class MediaEngine {
@@ -252,6 +253,7 @@ final class MediaEngine {
 
 @MainActor
 private final class ActiveSession {
+    private static let captureStartAttempts = 4
     private static let pictureReady = "video-ready".data(using: .utf8)!
     private static let requestKeyframe = "request-keyframe".data(using: .utf8)!
 
@@ -304,14 +306,32 @@ private final class ActiveSession {
         prepareTask = Task { @MainActor [weak self] in
             guard let self, !self.closed else { throw MediaError("Session closed.") }
             do {
-                try await self.capture.prepare(displayID: displayID, fps: fps, limits: limits, maxSize: maxSize, showCursor: showCursor)
-                guard !self.closed, let stream = self.capture.stream else {
-                    if let orphan = self.capture.detachStream() {
-                        self.capture.removeOutput(from: orphan)
+                var attempt = 0
+                var stream: SCStream
+                while true {
+                    attempt += 1
+                    try await self.capture.prepare(displayID: displayID, fps: fps, limits: limits, maxSize: maxSize, showCursor: showCursor)
+                    guard !self.closed, let prepared = self.capture.stream else {
+                        if let orphan = self.capture.detachStream() {
+                            self.capture.removeOutput(from: orphan)
+                        }
+                        throw MediaError("Session closed.")
                     }
-                    throw MediaError("Session closed.")
+                    do {
+                        try await prepared.startCapture()
+                        stream = prepared
+                        break
+                    } catch {
+                        // A sleeping or just-locked display makes the first start fail
+                        // ("Start stream failed"). Wake it and retry with a fresh stream.
+                        let detached = self.capture.detachStream() ?? prepared
+                        self.capture.removeOutput(from: detached)
+                        guard attempt < Self.captureStartAttempts, !self.closed else { throw error }
+                        NSLog("Capture start failed (attempt %d), retrying: %@", attempt, error.localizedDescription)
+                        PlatformPower.wakeDisplay()
+                        try await Task.sleep(for: .milliseconds(400 * attempt))
+                    }
                 }
-                try await stream.startCapture()
                 if self.closed {
                     try? await stream.stopCapture()
                     let detached = self.capture.detachStream() ?? stream
