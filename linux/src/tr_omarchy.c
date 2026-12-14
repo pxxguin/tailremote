@@ -308,7 +308,8 @@ static const char *const k_ai_clis[] = {
     "claude", "codex", "opencode", "gemini", "copilot", NULL
 };
 static const char *const k_terminals[] = {
-    "xdg-terminal-exec", "ghostty", "alacritty", "kitty", "foot", NULL
+    "xdg-terminal-exec", "ghostty", "alacritty", "kitty", "foot",
+    "ptyxis", "gnome-terminal", "konsole", NULL /* Ubuntu / GNOME / KDE defaults */
 };
 
 static const char *find_in_path(const char *const *names) {
@@ -451,17 +452,16 @@ bool tr_omarchy_copy_text(const char *text) {
     return false;
 }
 
-static bool launch_ai_terminal_cli(const char *prompt, char *out_cli, size_t cli_cap) {
-    const char *cli = find_in_path(k_ai_clis);
-    const char *term = find_in_path(k_terminals);
-    if (!cli || !term) return false;
-
-    char *argv[8];
+/* argv for "<terminal> [sep] <cli> [prompt flag] <prompt>"; argv needs 8 slots. */
+static void build_ai_terminal_argv(char **argv, const char *term, const char *cli,
+                                   const char *prompt) {
     int argc = 0;
     argv[argc++] = (char *)term;
-    if (strcmp(term, "ghostty") == 0 || strcmp(term, "alacritty") == 0) {
+    if (strcmp(term, "ghostty") == 0 || strcmp(term, "alacritty") == 0 ||
+        strcmp(term, "konsole") == 0) {
         argv[argc++] = "-e";
-    } else if (strcmp(term, "kitty") == 0) {
+    } else if (strcmp(term, "kitty") == 0 || strcmp(term, "ptyxis") == 0 ||
+               strcmp(term, "gnome-terminal") == 0) {
         argv[argc++] = "--";
     }
     argv[argc++] = (char *)cli;
@@ -472,6 +472,15 @@ static bool launch_ai_terminal_cli(const char *prompt, char *out_cli, size_t cli
     }
     argv[argc++] = (char *)prompt;
     argv[argc] = NULL;
+}
+
+static bool launch_ai_terminal_cli(const char *prompt, char *out_cli, size_t cli_cap) {
+    const char *cli = find_in_path(k_ai_clis);
+    const char *term = find_in_path(k_terminals);
+    if (!cli || !term) return false;
+
+    char *argv[8];
+    build_ai_terminal_argv(argv, term, cli, prompt);
 
     int epfd[2];
     if (pipe2(epfd, O_CLOEXEC) != 0) return false;
@@ -533,21 +542,7 @@ static pid_t spawn_ai_terminal_cli_async(const char *prompt, char *out_cli, size
     if (!cli || !term) return -1;
 
     char *argv[8];
-    int argc = 0;
-    argv[argc++] = (char *)term;
-    if (strcmp(term, "ghostty") == 0 || strcmp(term, "alacritty") == 0) {
-        argv[argc++] = "-e";
-    } else if (strcmp(term, "kitty") == 0) {
-        argv[argc++] = "--";
-    }
-    argv[argc++] = (char *)cli;
-    if (strcmp(cli, "opencode") == 0) {
-        argv[argc++] = "--prompt";
-    } else if (strcmp(cli, "gemini") == 0 || strcmp(cli, "copilot") == 0) {
-        argv[argc++] = "-i";
-    }
-    argv[argc++] = (char *)prompt;
-    argv[argc] = NULL;
+    build_ai_terminal_argv(argv, term, cli, prompt);
 
     pid_t pid = fork();
     if (pid < 0) return -1;
