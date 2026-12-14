@@ -4,6 +4,7 @@
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #include "tr_panel.h"
+#include "tr_portal.h"
 #include "tr_tailscale.h"
 
 #include <arpa/inet.h>
@@ -249,6 +250,13 @@ static void print_local_diagnostics(void) {
            (desktop && desktop[0]) ? desktop : "unset",
            (wl_dpy && wl_dpy[0]) ? wl_dpy : "unset",
            (hypr_sig && hypr_sig[0]) ? "yes" : "no");
+    if (tr_portal_backend_enabled()) {
+        printf("Capture:    xdg-desktop-portal ScreenCast + RemoteDesktop, %s\n",
+               tr_portal_describe());
+    } else {
+        printf("Capture:    wlr-screencopy + virtual pointer/keyboard%s\n",
+               tr_portal_compiled() ? "" : " (portal backend not built)");
+    }
 
     const char *render_state = "none";
     struct stat st;
