@@ -172,7 +172,9 @@ export async function setViewerOffer(pc, display, fps, codec) {
 
     // Chrome's default H.264 offer advertises 720p30 even on 4K60 hardware.
     // Check the actual decoder for each H.264 profile shared with VideoToolbox.
-    const profileIDs = new Set([...offer.sdp.matchAll(/profile-level-id=((?:42e0|640c|6400)[0-9a-f]{2})\b/gi)]
+    // Recent Chrome builds (e.g. on Linux) offer Main (4d00) instead of High,
+    // and hosts may pick it, so raise Baseline and Main levels as well.
+    const profileIDs = new Set([...offer.sdp.matchAll(/profile-level-id=((?:42e0|4200|4d00|640c|6400)[0-9a-f]{2})\b/gi)]
       .map((m) => m[1]));
     h264Work = Promise.all([...profileIDs].map(async (id) => {
       const currentLevel = parseInt(id.slice(-2), 16);
