@@ -1,0 +1,85 @@
+# Fork-only: build the Ubuntu .deb and publish it as a GitHub Release.
+# Upstream's release.yml needs Apple/SignPath/R2 secrets that forks do not have.
+name: Release Ubuntu .deb
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 2.0.0-ubuntu.1)'
+        required: true
+      notes:
+        description: 'Release notes (optional)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Oldest supported Ubuntu LTS so the .deb installs on 24.04 and newer.
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate version
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]] || { echo "::error::invalid version: $VERSION"; exit 1; }
+          if gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::release v$VERSION already exists"; exit 1
+          fi
+
+      - name: Install Ubuntu build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config libwayland-dev wayland-protocols \
+            libpipewire-0.3-dev libsystemd-dev dpkg-dev python3 esbuild
+
+      - name: Cache Mbed TLS (Linux x86_64)
+        uses: actions/cache@v4
+        with:
+          path: tailrtc/.deps/mbedtls-min
+          key: mbedtls-linux-ubuntu-${{ runner.arch }}-${{ hashFiles('tailrtc/scripts/build_mbedtls_min.sh', 'tailrtc/third_party/mbedtls_tailrtc_config.h') }}
+
+      - name: Build minimal Mbed TLS
+        run: ./tailrtc/scripts/build_mbedtls_min.sh
+
+      - name: Build, test, and package .deb
+        run: linux/packaging/debian/build-deb.sh dist
+
+      - name: Prepare assets and checksums
+        run: |
+          cp dist/tailremote_*_amd64.deb dist/tailremote-amd64.deb
+          (cd dist && sha256sum tailremote_*_amd64.deb tailremote-amd64.deb > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          {
+            if [[ -n "$NOTES" ]]; then printf '%s\n\n' "$NOTES"; fi
+            cat <<'MD'
+          TailRemote Linux host for **Ubuntu 24.04+ (GNOME / KDE Wayland, amd64)**.
+
+          ```sh
+          sudo apt install ./tailremote-amd64.deb
+          systemctl --user enable --now tailremote-host.service
+          sudo tailscale set --operator=$USER   # lets TailRemote run `tailscale serve`
+          ```
+
+          The first viewer connection shows a Remote Desktop / Screen Sharing dialog on the host screen once: pick the monitor, allow remote control, and click **Share**. Later sessions start without asking.
+
+          If `tailremote status` shows `encoder=none`, install a VA-API driver: `sudo apt install intel-media-va-driver` (Intel) or `mesa-va-drivers` (AMD).
+          MD
+          } > release-notes.md
+          gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "TailRemote $VERSION (Ubuntu)" \
+            --notes-file release-notes.md \
+            dist/tailremote_*_amd64.deb dist/tailremote-amd64.deb dist/SHA256SUMS.txt
