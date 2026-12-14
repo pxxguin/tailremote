@@ -8,6 +8,7 @@ Each release section is the single source of truth for GitHub Release notes (ext
 ### Highlights
 - **Ubuntu, GNOME & KDE Linux host**: The Linux host now runs on Wayland desktops without wlroots screen capture (Ubuntu GNOME, KDE Plasma, ...). Screen capture uses the `xdg-desktop-portal` ScreenCast PipeWire stream and remote mouse/keyboard input uses the RemoteDesktop portal on one shared session; the first connection asks once on the host screen and later sessions are restored silently with a persisted restore token. Hyprland / Omarchy keeps the existing wlr-screencopy path, and `TAILREMOTE_BACKEND=portal|wlr` overrides the automatic choice.
 - **Ubuntu `.deb` package**: `linux/packaging/debian/build-deb.sh` builds a `~0.3 MB` `.deb` for Ubuntu 24.04+ with the systemd user service (now also wanted by `graphical-session.target`), desktop entry, and the same `ufw` `tailscale0` rule on install; CI builds and tests it on Ubuntu 24.04 and releases attach it.
+- **Lock on disconnect**: macOS and Linux hosts lock the screen 10 seconds after the last remote viewer disconnects (a reconnect within that window cancels it). On by default; toggle it with **Lock on disconnect** in the macOS Hub footer or `tailremote lock-on-disconnect on|off` on Linux (locks via `loginctl lock-session`).
 - **Diagnostics**: `tailremote status` prints the active `Capture:` backend and the portal share-permission state; **Fix with AI** launches in Ubuntu's `ptyxis` / `gnome-terminal` (and KDE `konsole`) and describes the portal setup instead of Hyprland.
 
 ## v2.0.0 (2026-12-12)
