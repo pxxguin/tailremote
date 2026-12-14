@@ -1,4 +1,4 @@
-# Fork-only: build the Ubuntu .deb and an ad-hoc signed macOS app and publish
+# Fork-only: build the Ubuntu .deb and a self-signed macOS app and publish
 # them as a GitHub Release. Upstream's release.yml needs Apple/SignPath/R2
 # secrets that forks do not have.
 name: Release fork builds
@@ -54,7 +54,37 @@ jobs:
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: brew install esbuild
 
-      - name: Build ad-hoc signed app
+      - name: Import self-signed code signing certificate
+        env:
+          MACOS_SELFSIGN_P12: ${{ secrets.MACOS_SELFSIGN_P12 }}
+          MACOS_SELFSIGN_PASSWORD: ${{ secrets.MACOS_SELFSIGN_PASSWORD }}
+        run: |
+          # A stable certificate keeps the app's designated requirement the same
+          # across releases, so macOS keeps Screen Recording / Accessibility grants.
+          if [[ -z "$MACOS_SELFSIGN_P12" ]]; then
+            echo "::warning::MACOS_SELFSIGN_P12 not set; falling back to ad-hoc signing."
+            echo "SIGN_IDENTITY=-" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          KC="$RUNNER_TEMP/sign.keychain-db"
+          KC_PW=$(openssl rand -hex 16)
+          echo -n "$MACOS_SELFSIGN_P12" | base64 --decode -o "$RUNNER_TEMP/sign.p12"
+          security create-keychain -p "$KC_PW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PW" "$KC"
+          security import "$RUNNER_TEMP/sign.p12" -P "$MACOS_SELFSIGN_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -k "$KC_PW" "$KC" >/dev/null
+          rm -f "$RUNNER_TEMP/sign.p12"
+          # codesign needs the self-signed certificate trusted for code signing.
+          security find-certificate -c "TailAccess Self-Signed Code Signing" -p "$KC" > "$RUNNER_TEMP/sign.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/sign.pem"
+          security find-identity -v -p codesigning "$KC"
+          HASH=$(security find-certificate -c "TailAccess Self-Signed Code Signing" -Z "$KC" | awk '/SHA-1 hash:/ {print $3; exit}')
+          [[ -n "$HASH" ]] || { echo "::error::signing certificate not found after import"; exit 1; }
+          echo "SIGN_IDENTITY=$HASH" >> "$GITHUB_ENV"
+
+      - name: Build signed app
         run: |
           # Keep the numeric base version so the in-app updater compares it
           # against upstream releases normally.
@@ -62,7 +92,8 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $BASE" macos/Packaging/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BASE" macos/Packaging/Info.plist
           ./tailrtc/scripts/build_mbedtls_min.sh
-          SIGN_IDENTITY=- ./macos/build.sh --release
+          ./macos/build.sh --release
+          codesign -dvv macos/.build/TailRemote.app 2>&1 | grep -E "^(Authority|Signature|Identifier)" || true
           mkdir -p dist
           ditto -c -k --norsrc --noextattr --keepParent macos/.build/TailRemote.app "dist/TailRemote-${VERSION}-macos-arm64.zip"
 
@@ -153,7 +184,7 @@ jobs:
 
           ## macOS host (`TailRemote-macos-arm64.zip`, Apple silicon)
 
-          This build is **ad-hoc signed, not notarized**. Quit the official app first, then:
+          This build is **self-signed, not notarized**. Quit the official app first, then:
 
           ```sh
           unzip TailRemote-macos-arm64.zip -d /tmp/tr && \
@@ -162,7 +193,14 @@ jobs:
             open /Applications/TailRemote.app
           ```
 
-          Because the signature differs from the official build, macOS asks for **Screen Recording** and **Accessibility** permission again (remove the old TailRemote entries in System Settings → Privacy & Security first if they stay greyed out). The in-app updater will offer upstream releases, which replace this build.
+          The first time you switch from the official build (or an older ad-hoc build), reset the old grants, reopen the app and allow **Screen Recording** and **Accessibility** again:
+
+          ```sh
+          tccutil reset ScreenCapture com.reddawn.tailremote
+          tccutil reset Accessibility com.reddawn.tailremote
+          ```
+
+          Later releases are signed with the same certificate, so the grants carry over. The in-app updater will offer upstream releases, which replace this build.
           MD
           } > release-notes.md
           gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" \
