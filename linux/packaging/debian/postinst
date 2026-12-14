@@ -1,0 +1,28 @@
+#!/bin/sh
+set -e
+
+allow_tailscale_ufw() {
+    command -v ufw >/dev/null 2>&1 || return 0
+    status_out="$(ufw status 2>/dev/null || true)"
+    printf '%s\n' "$status_out" | grep -q '^Status: active' || return 0
+    if printf '%s\n' "$status_out" | grep -Eq '^Anywhere[[:space:]]+on[[:space:]]+tailscale0[[:space:]]+ALLOW([[:space:]]+IN)?[[:space:]]+Anywhere([[:space:]]+#|[[:space:]]*$)'; then
+        return 0
+    fi
+    if ufw allow in on tailscale0 comment 'TailRemote' >/dev/null 2>&1; then
+        echo "TailRemote: allowed incoming traffic on tailscale0 in ufw."
+    fi
+}
+
+case "$1" in
+    configure)
+        allow_tailscale_ufw
+        if [ -z "$2" ]; then
+            echo "TailRemote: enable the host with: systemctl --user enable --now tailremote-host.service"
+            echo "TailRemote: the first viewer connection asks once on this screen to allow screen sharing and remote control."
+        else
+            echo "TailRemote: restart the host with: systemctl --user restart tailremote-host.service"
+        fi
+        ;;
+esac
+
+exit 0
