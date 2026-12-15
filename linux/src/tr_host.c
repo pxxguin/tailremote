@@ -31,7 +31,6 @@
 #include <unistd.h>
 
 #define TR_MAX_SESSIONS              8
-#define TR_LOCK_ON_DISCONNECT_DELAY_MS 10000ULL
 #define TR_MAX_DISPLAYS              16
 #define TR_AUTH_MAX_FAILS            10
 #define TR_AUTH_WINDOW_MS            60000ULL
@@ -242,9 +241,9 @@ static void refresh_idle_inhibit_locked(tr_host_t *host) {
         host->had_connected_viewer = true;
         host->lock_due_ms = 0;
     } else if (host->had_connected_viewer) {
-        /* Grace period so a viewer reload or network blip does not lock the screen. */
+        /* Lock right away, like macOS Screen Sharing; the reaper thread runs it. */
         host->had_connected_viewer = false;
-        host->lock_due_ms = now_ms() + TR_LOCK_ON_DISCONNECT_DELAY_MS;
+        host->lock_due_ms = now_ms();
         if (host->reaper_started) {
             pthread_mutex_lock(&host->reaper_mu);
             pthread_cond_signal(&host->reaper_cv);
