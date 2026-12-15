@@ -27,8 +27,6 @@ final class HostController {
     private var directWaiters: [CheckedContinuation<Void, Never>] = []
     private var restoreTask: Task<Void, Never>?
     private var lockTask: Task<Void, Never>?
-    /// Grace period so a viewer reload or network blip does not lock the Mac.
-    static let lockOnDisconnectDelay: Duration = .seconds(10)
     lazy var media: MediaEngine = {
         let engine = MediaEngine()
         engine.onAllSessionsClosed = { [weak self] in
@@ -57,7 +55,6 @@ final class HostController {
         lockTask?.cancel()
         guard SettingsStore.loadLockOnDisconnect() else { return }
         lockTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.lockOnDisconnectDelay)
             guard !Task.isCancelled, let self, self.media.sessionCount == 0,
                   SettingsStore.loadLockOnDisconnect() else { return }
             NSLog("TailRemote: locking screen after the last viewer disconnected")
