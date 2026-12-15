@@ -253,7 +253,19 @@ final class MediaEngine {
 
 @MainActor
 private final class ActiveSession {
-    private static let captureStartAttempts = 4
+    private static let captureStartWindow: Duration = .milliseconds(3500)
+
+    /// Wakes a sleeping display and waits (bounded) until CoreGraphics reports it awake.
+    private static func waitForDisplayAwake(_ displayID: CGDirectDisplayID) async {
+        guard CGDisplayIsAsleep(displayID) != 0 else { return }
+        PlatformPower.wakeDisplay()
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .milliseconds(100))
+            if CGDisplayIsAsleep(displayID) == 0 { break }
+        }
+        // Give WindowServer a moment to publish the display to ScreenCaptureKit.
+        try? await Task.sleep(for: .milliseconds(200))
+    }
     private static let pictureReady = "video-ready".data(using: .utf8)!
     private static let requestKeyframe = "request-keyframe".data(using: .utf8)!
 
@@ -306,30 +318,32 @@ private final class ActiveSession {
         prepareTask = Task { @MainActor [weak self] in
             guard let self, !self.closed else { throw MediaError("Session closed.") }
             do {
+                // After the Mac has been idle the display is asleep (or flickering on
+                // and off behind the lock screen): SCShareableContent may omit it and
+                // startCapture() fails with "Start stream failed". Wake it, wait until
+                // it reports awake, and retry the whole setup until a deadline that
+                // stays inside the viewer's own reconnect window.
+                let deadline = ContinuousClock.now + Self.captureStartWindow
                 var attempt = 0
                 var stream: SCStream
                 while true {
                     attempt += 1
-                    try await self.capture.prepare(displayID: displayID, fps: fps, limits: limits, maxSize: maxSize, showCursor: showCursor)
-                    guard !self.closed, let prepared = self.capture.stream else {
-                        if let orphan = self.capture.detachStream() {
-                            self.capture.removeOutput(from: orphan)
-                        }
-                        throw MediaError("Session closed.")
-                    }
+                    await Self.waitForDisplayAwake(displayID)
                     do {
+                        try await self.capture.prepare(displayID: displayID, fps: fps, limits: limits, maxSize: maxSize, showCursor: showCursor)
+                        guard !self.closed, let prepared = self.capture.stream else {
+                            throw MediaError("Session closed.")
+                        }
                         try await prepared.startCapture()
                         stream = prepared
                         break
                     } catch {
-                        // A sleeping or just-locked display makes the first start fail
-                        // ("Start stream failed"). Wake it and retry with a fresh stream.
-                        let detached = self.capture.detachStream() ?? prepared
-                        self.capture.removeOutput(from: detached)
-                        guard attempt < Self.captureStartAttempts, !self.closed else { throw error }
+                        if let orphan = self.capture.detachStream() {
+                            self.capture.removeOutput(from: orphan)
+                        }
+                        guard !self.closed, !Task.isCancelled, ContinuousClock.now < deadline else { throw error }
                         NSLog("Capture start failed (attempt %d), retrying: %@", attempt, error.localizedDescription)
-                        PlatformPower.wakeDisplay()
-                        try await Task.sleep(for: .milliseconds(400 * attempt))
+                        try await Task.sleep(for: .milliseconds(300))
                     }
                 }
                 if self.closed {
