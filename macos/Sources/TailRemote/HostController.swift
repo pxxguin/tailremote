@@ -174,7 +174,7 @@ final class HostController {
                     "networkError": networkError as Any, "displayError": displayError as Any,
                     "screenRecording": permissions["screen"] ?? false,
                     "accessibility": permissions["control"] ?? false,
-                    "launchAtLogin": SMAppService.mainApp.status == .enabled,
+                    "launchAtLogin": SMAppService.mainApp.status == .enabled || LegacyLaunchd.loginAgentInstalled,
                     "connections": media.sessionCount, "sessions": await media.sessionSummaries(),
                     "displays": displays.list(),
                     "codecs": media.supportedCodecs, "localSettings": req.local,

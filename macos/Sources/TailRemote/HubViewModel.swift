@@ -264,7 +264,7 @@ final class HubViewModel {
             let perms = PlatformPermissions.status()
             screenRecording = perms["screen"] ?? false
             accessibility = perms["control"] ?? false
-            launchAtLogin = SMAppService.mainApp.status == .enabled
+            launchAtLogin = SMAppService.mainApp.status == .enabled || LegacyLaunchd.loginAgentInstalled
             lockScreenAccess = PrivilegedDaemonService.isEnabled
             lockOnDisconnect = SettingsStore.loadLockOnDisconnect()
             let prevConnections = connections
@@ -493,8 +493,16 @@ final class HubViewModel {
         Task { [weak self] in
             guard let self else { return }
             do {
-                if enabled { try SMAppService.mainApp.register() }
-                else { try await SMAppService.mainApp.unregister() }
+                if enabled {
+                    if (try? SMAppService.mainApp.register()) == nil || SMAppService.mainApp.status != .enabled {
+                        // Not approvable for this build (see LegacyLaunchd); use a LaunchAgent.
+                        try? await SMAppService.mainApp.unregister()
+                        try LegacyLaunchd.installLoginAgent()
+                    }
+                } else {
+                    try? await SMAppService.mainApp.unregister()
+                    try LegacyLaunchd.removeLoginAgent()
+                }
             } catch {
                 NSLog("TailRemote login item: %@", error.localizedDescription)
             }

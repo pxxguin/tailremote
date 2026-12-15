@@ -16,17 +16,19 @@ enum PrivilegedDaemonService {
     }
 
     static var isEnabled: Bool {
-        service.status == .enabled
+        service.status == .enabled || LegacyLaunchd.inputDaemonInstalled
     }
 
+    @MainActor
     static func setEnabled(_ enabled: Bool) throws {
         if enabled {
-            try service.register()
-            if service.status == .requiresApproval {
-                SMAppService.openSystemSettingsLoginItems()
-            }
+            if (try? service.register()) != nil, service.status == .enabled { return }
+            // Not approvable for this build (see LegacyLaunchd); install a classic LaunchDaemon.
+            try? service.unregister()
+            try LegacyLaunchd.installInputDaemon()
         } else {
-            try service.unregister()
+            try? service.unregister()
+            try LegacyLaunchd.removeInputDaemon()
         }
     }
 }
